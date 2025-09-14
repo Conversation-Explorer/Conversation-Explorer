@@ -8,7 +8,7 @@ Conversation Explorer is a (mostly offline) web app I created that scans your en
 - Tagging through Cloud LLMs (OpenRouter)
 - Multi-Conversation Summaries though Cloud LLMs to use anywhere (see [summary_example.txt](summary_example.txt))
 
-Check out the video demo to see all of this in action! I have no clue if this will be useful to anyone else, but I've been using this basically every day to find old Claude conversations and combine them into new ones. And I really feel like this is how the Claude and ChatGPT web apps should have been designed in the first place, if ChatGPT didn't come out as a premature research demo, which then set the standard for every other chat app to follow.
+Check out the [video demo](https://www.youtube.com/watch?v=4ujYZeF3SNQ) to see all of this in action! I have no clue if this will be useful to anyone else, but I've been using this basically every day to find old Claude conversations and combine them into new ones. And I really feel like this is how the Claude and ChatGPT web apps should have been designed in the first place, if ChatGPT didn't come out as a premature research demo, which then set the standard for every other chat app to follow.
 
 ## Warnings
 
