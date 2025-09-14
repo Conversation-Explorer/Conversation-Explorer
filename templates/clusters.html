@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+
+{% block content %}
+    <a href="/" class="back-link">← Back to All Conversations</a>
+    
+    {% if error %}
+        <div class="empty-state">
+            <h2>{{ error }}</h2>
+        </div>
+    {% elif metadata %}
+        <div class="cluster-summary">
+            <h2>Clustering Overview</h2>
+            <div class="cluster-stats">
+                <div class="stat-item">
+                    <span class="stat-number">{{ metadata.statistics.number_of_clusters }}</span>
+                    <span class="stat-label">Clusters</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-number">{{ metadata.statistics.total_conversations }}</span>
+                    <span class="stat-label">Total Conversations</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-number">{{ "%.1f"|format(metadata.statistics.clustering_efficiency_percent) }}%</span>
+                    <span class="stat-label">Clustered</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-number">{{ "%.1f"|format(metadata.statistics.average_cluster_size) }}</span>
+                    <span class="stat-label">Avg Size</span>
+                </div>
+            </div>
+            <p class="cluster-description">
+                Conversations grouped by semantic similarity using {{ metadata.parameters.model_name }}. 
+                Generated on {{ metadata.timestamp[:10] }}.
+            </p>
+        </div>
+        
+        {% if clusters %}
+            <h3>All Clusters ({{ clusters|length }})</h3>
+            
+            {% for cluster in clusters %}
+                <div class="cluster-card">
+                    <div class="cluster-header">
+                        <a href="/cluster/{{ cluster.cluster_id }}" class="cluster-title">
+                            Cluster {{ cluster.cluster_id }}
+                        </a>
+                        <div class="cluster-meta">
+                            {{ cluster.size }} conversation{{ 's' if cluster.size != 1 else '' }}
+                        </div>
+                    </div>
+                    
+                    <div class="cluster-preview">
+                        {% if cluster.top_conversations %}
+                            {% for conv in cluster.top_conversations %}
+                                <div class="preview-conversation">
+                                    <a href="/conversation/{{ conv.uuid }}" class="preview-title">
+                                        {{ conv.name }}
+                                    </a>
+                                    <div class="preview-meta">
+                                        {{ conv.message_count }} messages
+                                    </div>
+                                    {% if conv.tags %}
+                                        <div class="conversation-tags">
+                                            {% for tag in conv.tags %}
+                                                <a href="/tag/{{ tag|urlencode }}" class="tag" style="background-color: {{ tag_color(tag) }};">{{ tag }}</a>
+                                            {% endfor %}
+                                        </div>
+                                    {% endif %}
+                                </div>
+                            {% endfor %}
+                            
+                            {% if cluster.size > 3 %}
+                                <div class="more-conversations">
+                                    <a href="/cluster/{{ cluster.cluster_id }}" class="more-link">
+                                        + {{ cluster.size - 3 }} more conversation{{ 's' if cluster.size - 3 != 1 else '' }}
+                                    </a>
+                                </div>
+                            {% endif %}
+                        {% else %}
+                            <div class="no-conversations">No conversations in this cluster</div>
+                        {% endif %}
+                    </div>
+                </div>
+            {% endfor %}
+        {% else %}
+            <div class="empty-state">
+                <h3>No clusters found</h3>
+                <p>No clustering results available.</p>
+            </div>
+        {% endif %}
+    {% endif %}
+{% endblock %}

@@ -1,0 +1,189 @@
+{% extends "base.html" %}
+
+{% block content %}
+    <a href="/" class="back-link">← Back to All Conversations</a>
+    
+    <div class="tags-summary">
+        <h2>Bookmarked Conversations</h2>
+        <div class="tags-stats">
+            <div class="stat-item">
+                <span class="stat-number">{{ conversations|length }}</span>
+                <span class="stat-label">Bookmarked</span>
+            </div>
+        </div>
+        <p class="tags-description">
+            Your saved conversations for quick access.
+        </p>
+    </div>
+    
+    {% if conversations %}
+    <div class="summarization-section">
+        <h3>Bulk Summarization</h3>
+        <p>Select conversations to generate an AI summary of their combined content.</p>
+        <div class="summarization-controls">
+            <button id="select-all-btn" class="search-button" style="margin-right: 10px;">Select All</button>
+            <button id="clear-selection-btn" class="search-button" style="margin-right: 10px;">Clear Selection</button>
+            <button id="summarize-btn" class="search-button" disabled>
+                Generate Summary (<span id="word-count">0</span> words)
+            </button>
+        </div>
+        <div id="summarization-status" class="load-status" style="margin-top: 10px;"></div>
+    </div>
+    {% endif %}
+    
+    {% if conversations %}
+        <div class="sort-controls">
+            <label>Sort by:</label>
+            <a href="/bookmarks?sort=bookmarked" class="sort-link {% if sort_by == 'bookmarked' %}active{% endif %}">Recently Bookmarked</a>
+            <a href="/bookmarks?sort=created" class="sort-link {% if sort_by == 'created' %}active{% endif %}">Recently Created</a>
+            <a href="/bookmarks?sort=messages" class="sort-link {% if sort_by == 'messages' %}active{% endif %}">Message Count</a>
+        </div>
+    {% endif %}
+    
+    {% if conversations %}
+        {% for conversation in conversations %}
+            <div class="conversation-item">
+                <div class="conversation-header">
+                    <div style="display: flex; align-items: center; gap: 10px;">
+                        <input type="checkbox" class="conversation-checkbox" data-uuid="{{ conversation.uuid }}" onchange="updateSummarization()">
+                        <div class="conversation-title-container">
+                            <a href="/conversation/{{ conversation.uuid }}" class="conversation-title">
+                                {{ conversation.name }}
+                            </a>
+                        </div>
+                    </div>
+                    <button class="bookmark-button" data-uuid="{{ conversation.uuid }}" onclick="toggleBookmark('{{ conversation.uuid }}', this)">☆</button>
+                </div>
+                <div class="conversation-meta">
+                    Created: {{ conversation.formatted_date }} • 
+                    Bookmarked: {{ conversation.formatted_bookmark_date }} • 
+                    {{ conversation.message_count }} messages • 
+                    <a href="https://claude.ai/chat/{{ conversation.uuid }}" target="_blank" class="claude-link">View on Claude.ai</a>
+                </div>
+                {% if conversation.tags %}
+                    <div class="conversation-tags">
+                        {% for tag in conversation.tags %}
+                            <a href="/tag/{{ tag|urlencode }}" class="tag" style="background-color: {{ tag_color(tag) }};">{{ tag }}</a>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            </div>
+        {% endfor %}
+    {% else %}
+        <div class="empty-state">
+            <h3>No bookmarked conversations</h3>
+            <p>You haven't bookmarked any conversations yet. Start browsing and click the bookmark button on conversations you want to save for later!</p>
+        </div>
+    {% endif %}
+    
+    {% if conversations %}
+    <script>
+        let conversationData = {{ conversations|tojson|safe }};
+        
+        function updateSummarization() {
+            const checkboxes = document.querySelectorAll('.conversation-checkbox:checked');
+            const selectedUuids = Array.from(checkboxes).map(cb => cb.dataset.uuid);
+            
+            // Calculate total word count
+            let totalWords = 0;
+            selectedUuids.forEach(uuid => {
+                const conv = conversationData.find(c => c.uuid === uuid);
+                if (conv && conv.chat_messages) {
+                    conv.chat_messages.forEach(msg => {
+                        const text = msg.text || '';
+                        if (text.trim()) {
+                            totalWords += text.split(/\s+/).filter(word => word.length > 0).length;
+                        }
+                    });
+                }
+            });
+            console.log('Selected conversations:', selectedUuids.length, 'Total words:', totalWords);
+            
+            // Update UI
+            const wordCountElement = document.getElementById('word-count');
+            if (wordCountElement) {
+                wordCountElement.textContent = totalWords.toLocaleString();
+            }
+            document.getElementById('summarize-btn').disabled = selectedUuids.length === 0;
+        }
+        
+        function selectAllConversations() {
+            const checkboxes = document.querySelectorAll('.conversation-checkbox');
+            checkboxes.forEach(cb => cb.checked = true);
+            updateSummarization();
+        }
+        
+        function clearSelection() {
+            const checkboxes = document.querySelectorAll('.conversation-checkbox');
+            checkboxes.forEach(cb => cb.checked = false);
+            updateSummarization();
+        }
+        
+        async function generateSummary() {
+            const checkboxes = document.querySelectorAll('.conversation-checkbox:checked');
+            const selectedUuids = Array.from(checkboxes).map(cb => cb.dataset.uuid);
+            
+            if (selectedUuids.length === 0) {
+                alert('Please select at least one conversation to summarize.');
+                return;
+            }
+            
+            const btn = document.getElementById('summarize-btn');
+            const status = document.getElementById('summarization-status');
+            
+            btn.disabled = true;
+            btn.textContent = 'Generating Summary...';
+            status.textContent = 'Processing conversations...';
+            
+            try {
+                const response = await fetch('/api/summarize-conversations', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        conversation_uuids: selectedUuids
+                    })
+                });
+                
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                
+                const data = await response.json();
+                console.log('Summary API response:', data);
+                
+                if (data.success) {
+                    status.textContent = `Summary generated successfully! (${data.word_count} words processed) - Visit the Summaries page to view it.`;
+                    status.style.color = '#2ecc71';
+                    // Clear selection after successful generation
+                    clearSelection();
+                } else {
+                    status.textContent = `Error: ${data.error}`;
+                    status.style.color = '#e74c3c';
+                }
+            } catch (error) {
+                console.error('Error generating summary:', error);
+                status.textContent = `Failed to generate summary: ${error.message}. Please try again.`;
+                status.style.color = '#e74c3c';
+            } finally {
+                btn.disabled = false;
+                // Restore the button with word count span
+                btn.innerHTML = 'Generate Summary (<span id="word-count">0</span> words)';
+                // Small delay to ensure DOM is updated before calling updateSummarization
+                setTimeout(() => {
+                    updateSummarization(); // This will update the word count properly
+                }, 10);
+            }
+        }
+        
+        // Event listeners
+        document.getElementById('select-all-btn').addEventListener('click', selectAllConversations);
+        document.getElementById('clear-selection-btn').addEventListener('click', clearSelection);
+        document.getElementById('summarize-btn').addEventListener('click', generateSummary);
+        
+        // Initialize
+        updateSummarization();
+    </script>
+    {% endif %}
+{% endblock %}

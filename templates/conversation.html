@@ -1,0 +1,173 @@
+{% extends "base.html" %}
+
+{% block title %}{{ conversation.name }} - Conversation Explorer{% endblock %}
+
+{% block content %}
+    <a href="/" class="back-link">← Back to All Conversations</a>
+    
+    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 15px;">
+        <h2 style="margin: 0; color: #2c3e50; flex: 1;">{{ conversation.name }}</h2>
+        <button class="bookmark-button" data-uuid="{{ conversation.uuid }}" onclick="toggleBookmark('{{ conversation.uuid }}', this)" style="font-size: 20px;">☆</button>
+    </div>
+    
+    <div style="margin-bottom: 20px; color: #666;">
+        <strong>Created:</strong> {{ conversation.created_at }} • 
+        <strong>Messages:</strong> {{ messages|length }}
+        {% if conversation.cluster %}
+            • <strong>Cluster:</strong> <a href="/cluster/{{ conversation.cluster.cluster_id }}" style="color: #9b59b6; text-decoration: none; font-weight: 500;">Cluster {{ conversation.cluster.cluster_id }}</a> ({{ conversation.cluster.size }} conversations)
+        {% endif %}
+        • <a href="https://claude.ai/chat/{{ conversation.uuid }}" target="_blank" class="claude-link">View on Claude.ai</a>
+    </div>
+
+    {% if conversation.tags %}
+        <div class="conversation-tags" style="margin-bottom: 20px;">
+            {% for tag in conversation.tags %}
+                <a href="/tag/{{ tag|urlencode }}" class="tag" style="background-color: {{ tag_color(tag) }};">{{ tag }}</a>
+            {% endfor %}
+        </div>
+    {% endif %}
+    
+    <div class="tags-summary" style="margin-bottom: 25px;">
+    <h2 style="margin: 0 0 10px 0; display: inline-block;">Similar conversations</h2>
+    <button id="toggle-similar" class="search-button" style="margin-left: 10px; padding: 6px 12px; font-size: 14px;">Show</button>
+    {% if (not similar_conversations or similar_conversations|length == 0) and sim_has_more and not similar_error %}
+    <button id="load-more-sim-outside" class="search-button" style="margin-left: 8px; padding: 6px 12px; font-size: 14px; background: #9b59b6;">Load similar</button>
+    {% endif %}
+        <div id="similar-conv-container" style="display: none; margin-top: 10px;">
+        {% if similar_error %}
+            <div class="empty-state" style="padding: 10px; text-align: left;">
+                <p style="margin: 0; color: #c0392b;">{{ similar_error }}</p>
+            </div>
+        {% else %}
+            <div id="similar-conv-list">
+                {% if similar_conversations and similar_conversations|length > 0 %}
+                    {% for conv in similar_conversations %}
+                        <div class="conversation-item">
+                            <a class="conversation-title" href="/conversation/{{ conv.uuid }}">{{ conv.name }}</a>
+                            <div class="conversation-meta">
+                                Created: {{ conv.created_at }} • {{ conv.message_count }} messages •
+                                <span class="similarity-score">Similarity: {{ '%.3f'|format(conv.similarity) }}</span>
+                            </div>
+                            {% if conv.tags %}
+                            <div class="conversation-tags">
+                                {% for tag in conv.tags %}
+                                    <a href="/tag/{{ tag|urlencode }}" class="tag" style="background-color: {{ tag_color(tag) }};">{{ tag }}</a>
+                                {% endfor %}
+                            </div>
+                            {% endif %}
+                        </div>
+                    {% endfor %}
+                {% else %}
+                    {% if not sim_has_more %}
+                    <div class="empty-state" style="padding: 10px; text-align: left;">
+                        <p style="margin: 0;">No similar conversations found.</p>
+                    </div>
+                    {% endif %}
+                {% endif %}
+            </div>
+            {% if sim_has_more %}
+            <div class="load-more-container" style="margin-top: 10px;">
+                <button id="load-more-sim" class="search-button" data-current-threshold="{{ sim_threshold }}" data-step="0.1" data-uuid="{{ conversation.uuid }}">Load more similar</button>
+                <span id="load-more-sim-status" class="load-status" style="margin-left: 8px;"></span>
+            </div>
+            <script>
+            (function(){
+                const btn = document.getElementById('load-more-sim');
+                const status = document.getElementById('load-more-sim-status');
+                const list = document.getElementById('similar-conv-list');
+                if (!btn) return;
+                btn.addEventListener('click', async function(){
+                    const uuid = btn.getAttribute('data-uuid');
+                    const step = parseFloat(btn.getAttribute('data-step') || '0.1');
+                    let cur = parseFloat(btn.getAttribute('data-current-threshold') || '0.7');
+                    const next = Math.max(0, cur - step);
+                    btn.disabled = true;
+                    status.textContent = 'Loading…';
+                    try {
+                        const url = `/api/conversation/${encodeURIComponent(uuid)}/similar?threshold=${encodeURIComponent(next)}&prev_threshold=${encodeURIComponent(cur)}`;
+                        const res = await fetch(url);
+                        if (!res.ok) throw new Error('Network error');
+                        const data = await res.json();
+                        const tagColors = data.tag_colors || {};
+                        const items = data.results || [];
+                        const frag = document.createDocumentFragment();
+                        items.forEach(conv => {
+                            const div = document.createElement('div');
+                            div.className = 'conversation-item';
+                            const tagsHtml = (conv.tags || []).map(t => {
+                                const color = tagColors[t] || '#e74c3c';
+                                const href = `/tag/${encodeURIComponent(t)}`;
+                                return `<a href="${href}" class="tag" style="background-color: ${color};">${t}</a>`;
+                            }).join('');
+                            div.innerHTML = `
+                                <a class=\"conversation-title\" href=\"/conversation/${conv.uuid}\">${conv.name}</a>
+                                <div class=\"conversation-meta\">
+                                    Created: ${conv.created_at} • ${conv.message_count} messages •
+                                    <span class=\"similarity-score\">Similarity: ${Number(conv.similarity).toFixed(3)}</span>
+                                </div>
+                                ${tagsHtml ? `<div class=\\\"conversation-tags\\\">${tagsHtml}</div>` : ''}
+                            `;
+                            frag.appendChild(div);
+                        });
+                        list.appendChild(frag);
+                        btn.setAttribute('data-current-threshold', String(next));
+                        if (data.next_has_more) {
+                            btn.disabled = false;
+                            status.textContent = `${items.length} loaded.`;
+                        } else {
+                            btn.remove();
+                            status.textContent = `${items.length} loaded.`;
+                        }
+                    } catch(e) {
+                        status.textContent = 'Failed to load more.';
+                        btn.disabled = false;
+                    }
+                });
+            })();
+            </script>
+            {% endif %}
+        {% endif %}
+        </div>
+        <script>
+        (function(){
+            const toggle = document.getElementById('toggle-similar');
+            const container = document.getElementById('similar-conv-container');
+            const outsideBtn = document.getElementById('load-more-sim-outside');
+            if (!toggle || !container) return;
+            toggle.addEventListener('click', function(){
+                const isHidden = container.style.display === 'none';
+                container.style.display = isHidden ? 'block' : 'none';
+                toggle.textContent = isHidden ? 'Hide' : 'Show';
+            });
+            if (outsideBtn) {
+                outsideBtn.addEventListener('click', function(){
+                    // Reveal the container and trigger inner load-more
+                    container.style.display = 'block';
+                    toggle.textContent = 'Hide';
+                    const innerBtn = document.getElementById('load-more-sim');
+                    if (innerBtn) {
+                        innerBtn.click();
+                        // Remove outside button once used
+                        outsideBtn.remove();
+                    }
+                });
+            }
+        })();
+        </script>
+    </div>
+    
+    {% if messages %}
+        {% for message in messages %}
+            <div class="message {{ message.sender }}">
+                <div class="message-header">
+                    {{ message.sender|title }} - {{ message.created_at }}
+                </div>
+                <div class="message-text">{{ message.text }}</div>
+            </div>
+        {% endfor %}
+    {% else %}
+        <div class="empty-state">
+            <p>No messages found in this conversation.</p>
+        </div>
+    {% endif %}
+{% endblock %}

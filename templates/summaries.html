@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+
+{% block content %}
+    <a href="/" class="back-link">← Back to All Conversations</a>
+    
+    <div class="tags-summary">
+        <h2>AI-Generated Summaries</h2>
+        <div class="tags-stats">
+            <div class="stat-item">
+                <span class="stat-number">{{ summaries|length }}</span>
+                <span class="stat-label">Summaries</span>
+            </div>
+        </div>
+        <p class="tags-description">
+            Generated summaries from your bookmarked conversations, sorted by most recent.
+        </p>
+    </div>
+    
+    {% if summaries %}
+        {% for summary in summaries %}
+            <div class="summary-item">
+                <div class="summary-header" onclick="toggleSummary('{{ summary.id }}')">
+                    <div class="summary-title">
+                        <h3>{{ summary.title }} - {{summary.timestamp[:10]}} ({{ summary.conversation_count }} conversation{{ 's' if summary.conversation_count != 1 else '' }})</h3>
+                        <div class="summary-meta">
+                            {{ summary.word_count }} words processed • Generated {{ summary.timestamp[:10] }} {{ summary.timestamp[11:19] }}
+                        </div>
+                        <div class="summary-preview" id="preview-{{ summary.id }}">
+                            {{ summary.summary[:150] }}{% if summary.summary|length > 150 %}...{% endif %}
+                        </div>
+                    </div>
+                    <div class="summary-toggle">
+                        <span id="toggle-icon-{{ summary.id }}">▶</span>
+                    </div>
+                </div>
+                
+                <div class="summary-content" id="content-{{ summary.id }}" style="display: none;">
+                    <div class="summary-conversations">
+                        <h4>Conversations included:</h4>
+                        <ul>
+                            {% for i in range(summary.conversation_titles|length) %}
+                                <li>
+                                    <a href="/conversation/{{ summary.conversation_uuids[i] }}" class="conversation-link">
+                                        {{ summary.conversation_titles[i] }}
+                                    </a>
+                                </li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                    
+                    <div class="summary-text">
+                        <div class="summary-actions">
+                            <button class="search-button" onclick="copyToClipboard('{{ summary.id }}', this)">Copy to Clipboard</button>
+                        </div>
+                        <div class="summary-full-text" id="full-text-{{ summary.id }}">{{ summary.summary }}</div>
+                    </div>
+                </div>
+            </div>
+        {% endfor %}
+    {% else %}
+        <div class="empty-state">
+            <h3>No summaries generated</h3>
+            <p>You haven't generated any summaries yet. Go to the <a href="/bookmarks" style="color: #3498db;">Bookmarks</a> page to select conversations and generate summaries.</p>
+        </div>
+    {% endif %}
+    
+    {% if summaries %}
+    <script>
+        function toggleSummary(summaryId) {
+            const content = document.getElementById('content-' + summaryId);
+            const preview = document.getElementById('preview-' + summaryId);
+            const icon = document.getElementById('toggle-icon-' + summaryId);
+            
+            if (content.style.display === 'none') {
+                content.style.display = 'block';
+                preview.style.display = 'none';
+                icon.textContent = '▼';
+            } else {
+                content.style.display = 'none';
+                preview.style.display = 'block';
+                icon.textContent = '▶';
+            }
+        }
+        
+        async function copyToClipboard(summaryId, buttonElement) {
+            const textElement = document.getElementById('full-text-' + summaryId);
+            const text = textElement.textContent;
+            
+            try {
+                await navigator.clipboard.writeText(text);
+                
+                // Show temporary feedback
+                const originalText = buttonElement.textContent;
+                buttonElement.textContent = 'Copied!';
+                buttonElement.style.backgroundColor = '#2ecc71';
+                
+                setTimeout(() => {
+                    buttonElement.textContent = originalText;
+                    buttonElement.style.backgroundColor = '';
+                }, 2000);
+            } catch (err) {
+                console.error('Failed to copy text: ', err);
+                alert('Failed to copy to clipboard. Please copy manually.');
+            }
+        }
+    </script>
+    {% endif %}
+{% endblock %}

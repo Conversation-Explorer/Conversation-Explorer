@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+
+{% block content %}
+    <a href="/" class="back-link">← Back to All Conversations</a>
+    
+    {% if metadata %}
+        <div class="tags-summary">
+            <h2>Tags Overview</h2>
+            <div class="tags-stats">
+                <div class="stat-item">
+                    <span class="stat-number">{{ tags|length }}</span>
+                    <span class="stat-label">Unique Tags</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-number">{{ metadata.total_conversations_processed }}</span>
+                    <span class="stat-label">Tagged Conversations</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-number">{{ metadata.successful_tag_extractions }}</span>
+                    <span class="stat-label">Successfully Tagged</span>
+                </div>
+            </div>
+            <p class="tags-description">
+                Tags generated using {{ metadata.model_used }}. 
+                Generated on {{ metadata.timestamp[:10] }}.
+            </p>
+        </div>
+    {% endif %}
+    
+    {% if tags %}
+        <h3>All Tags ({{ tags|length }})</h3>
+        <div class="tags-grid">
+            {% for tag, count in tags %}
+                <div class="tag-card">
+                    <a href="/tag/{{ tag|urlencode }}" class="tag-card-link">
+                        <div class="tag-name" style="color: {{ tag_color(tag) }};">{{ tag }}</div>
+                        <div class="tag-count">{{ count }} conversation{{ 's' if count != 1 else '' }}</div>
+                    </a>
+                </div>
+            {% endfor %}
+        </div>
+    {% else %}
+        <div class="empty-state">
+            <h2>No tags found</h2>
+            <p>No tag data available. Run build.py first to generate tags.</p>
+        </div>
+    {% endif %}
+{% endblock %}

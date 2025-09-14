@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+
+{% block title %}{{ tag_name }} - Conversation Explorer{% endblock %}
+
+{% block content %}
+    <a href="/tags" class="back-link">← Back to All Tags</a>
+    
+    <div class="tag-info">
+        <h2>Conversations tagged with "{{ tag_name }}"</h2>
+        <p><strong>{{ conversations|length }}</strong> conversation{{ 's' if conversations|length != 1 else '' }} found</p>
+    </div>
+    
+    {% if conversations %}
+        <div class="sort-controls">
+            <label>Sort by:</label>
+            <a href="/tag/{{ tag_name|urlencode }}?sort=messages" class="sort-link {% if sort_by == 'messages' %}active{% endif %}">Message Count</a>
+            <a href="/tag/{{ tag_name|urlencode }}?sort=recent" class="sort-link {% if sort_by == 'recent' %}active{% endif %}">Most Recent</a>
+        </div>
+    {% endif %}
+    
+    {% if conversations %}
+        {% for conversation in conversations %}
+            <div class="conversation-item">
+                <div class="conversation-header">
+                    <div class="conversation-title-container">
+                        <a href="/conversation/{{ conversation.uuid }}" class="conversation-title">
+                            {{ conversation.name }}
+                        </a>
+                    </div>
+                    <button class="bookmark-button" data-uuid="{{ conversation.uuid }}" onclick="toggleBookmark('{{ conversation.uuid }}', this)">☆</button>
+                </div>
+                <div class="conversation-meta">
+                    Created: {{ conversation.formatted_date }} • 
+                    {{ conversation.message_count }} messages • 
+                    <a href="https://claude.ai/chat/{{ conversation.uuid }}" target="_blank" class="claude-link">View on Claude.ai</a>
+                </div>
+                {% if conversation.tags %}
+                    <div class="conversation-tags">
+                        {% for tag in conversation.tags %}
+                            <a href="/tag/{{ tag|urlencode }}" class="tag {% if tag == tag_name %}tag-current{% endif %}" style="background-color: {{ tag_color(tag) }};">{{ tag }}</a>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            </div>
+        {% endfor %}
+    {% else %}
+        <div class="empty-state">
+            <h3>No conversations found</h3>
+            <p>No conversations found with the tag "{{ tag_name }}".</p>
+        </div>
+    {% endif %}
+{% endblock %}

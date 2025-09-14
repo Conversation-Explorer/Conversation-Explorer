@@ -1,0 +1,179 @@
+{% extends "base.html" %}
+
+{% block content %}
+    <div class="search-section">
+        <h2>Search Conversations</h2>
+        <form action="/search" method="get" class="search-form">
+            <div class="search-input-group">
+                <input type="text" name="q" placeholder="Search for text within messages..." class="search-input" value="{{ request.args.get('q', '') }}">
+                <button type="submit" class="search-button">Search</button>
+            </div>
+            <div class="search-options">
+                <label class="checkbox-label">
+                    <input type="checkbox" name="semantic" value="on" {% if request.args.get('semantic') == 'on' %}checked{% endif %}>
+                    <span class="checkbox-text">Semantic Search</span>
+                    <span class="checkbox-description">Find messages by meaning, not just exact words</span>
+                </label>
+            </div>
+        </form>
+    </div>
+
+    <h2>Conversations from {{ target_day_label }} ({{ conversations|length }})</h2>
+    
+    <div class="sort-controls">
+        <label>Sort by:</label>
+        <a href="/?sort=messages" class="sort-link {% if sort_by == 'messages' %}active{% endif %}">Message Count</a>
+        <a href="/?sort=recent" class="sort-link {% if sort_by == 'recent' %}active{% endif %}">Most Recent</a>
+    </div>
+    
+    {% if conversations %}
+        <div id="conversation-list">
+        {% for conversation in conversations %}
+            <div class="conversation-item">
+                <div class="conversation-header">
+                    <div class="conversation-title-container">
+                        <a href="/conversation/{{ conversation.uuid }}" class="conversation-title">
+                            {{ conversation.name }}
+                        </a>
+                    </div>
+                    <button class="bookmark-button" data-uuid="{{ conversation.uuid }}" onclick="toggleBookmark('{{ conversation.uuid }}', this)">☆</button>
+                </div>
+                <div class="conversation-meta">
+                    Created: {{ conversation.created_at }} • 
+                    {{ conversation.message_count }} messages • 
+                    <a href="https://claude.ai/chat/{{ conversation.uuid }}" target="_blank" class="claude-link">View on Claude.ai</a>
+                </div>
+                {% if conversation.tags %}
+                    <div class="conversation-tags">
+                        {% for tag in conversation.tags %}
+                            <a href="/tag/{{ tag|urlencode }}" class="tag" style="background-color: {{ tag_color(tag) }};">{{ tag }}</a>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            </div>
+        {% endfor %}
+        </div>
+
+        {% if has_more_conversations %}
+        <div class="load-more-container">
+            <button id="load-more" class="search-button" data-sort="{{ sort_by }}">Load the rest</button>
+            <span id="load-more-status" class="load-status" style="margin-left: 8px;"></span>
+        </div>
+        <script>
+        (function(){
+            const btn = document.getElementById('load-more');
+            const status = document.getElementById('load-more-status');
+            const list = document.getElementById('conversation-list');
+            if (!btn) return;
+            btn.addEventListener('click', async function(){
+                btn.disabled = true;
+                status.textContent = 'Loading…';
+                const sort = btn.getAttribute('data-sort') || 'messages';
+                try {
+                    const res = await fetch(`/api/more-conversations?sort=${encodeURIComponent(sort)}`);
+                    if (!res.ok) throw new Error('Network error');
+                    const data = await res.json();
+                    const tagColors = data.tag_colors || {};
+                    const items = data.conversations || [];
+                    const frag = document.createDocumentFragment();
+                    items.forEach(conv => {
+                        const div = document.createElement('div');
+                        div.className = 'conversation-item';
+                        const tagsHtml = (conv.tags || []).map(t => {
+                            const color = tagColors[t] || '#e74c3c';
+                            const href = `/tag/${encodeURIComponent(t)}`;
+                            return `<a href="${href}" class="tag" style="background-color: ${color};">${t}</a>`;
+                        }).join('');
+                        div.innerHTML = `
+                            <div class="conversation-header">
+                                <div class="conversation-title-container">
+                                    <a href="/conversation/${conv.uuid}" class="conversation-title">${conv.name}</a>
+                                </div>
+                                <button class="bookmark-button" data-uuid="${conv.uuid}" onclick="toggleBookmark('${conv.uuid}', this)">☆</button>
+                            </div>
+                            <div class="conversation-meta">
+                                Created: ${conv.created_at} • ${conv.message_count} messages •
+                                <a href="https://claude.ai/chat/${conv.uuid}" target="_blank" class="claude-link">View on Claude.ai</a>
+                            </div>
+                            ${tagsHtml ? `<div class="conversation-tags">${tagsHtml}</div>` : ''}
+                        `;
+                        frag.appendChild(div);
+                    });
+                    list.appendChild(frag);
+                    btn.remove();
+                    status.textContent = `${items.length} more loaded.`;
+                } catch (e) {
+                    status.textContent = 'Failed to load more.';
+                    btn.disabled = false;
+                }
+            });
+        })();
+        </script>
+        {% endif %}
+    {% else %}
+        <div class="empty-state">
+            <h2>No conversations from {{ target_day_label }}</h2>
+            {% if has_more_conversations %}
+                <p>You can load the rest of the conversations.</p>
+                <div class="load-more-container">
+                    <button id="load-more" class="search-button" data-sort="{{ sort_by }}">Load the rest</button>
+                    <span id="load-more-status" class="load-status" style="margin-left: 8px;"></span>
+                </div>
+                <div id="conversation-list"></div>
+                <script>
+                (function(){
+                    const btn = document.getElementById('load-more');
+                    const status = document.getElementById('load-more-status');
+                    const list = document.getElementById('conversation-list');
+                    if (!btn) return;
+                    btn.addEventListener('click', async function(){
+                        btn.disabled = true;
+                        status.textContent = 'Loading…';
+                        const sort = btn.getAttribute('data-sort') || 'messages';
+                        try {
+                            const res = await fetch(`/api/more-conversations?sort=${encodeURIComponent(sort)}`);
+                            if (!res.ok) throw new Error('Network error');
+                            const data = await res.json();
+                            const tagColors = data.tag_colors || {};
+                            const items = data.conversations || [];
+                            const frag = document.createDocumentFragment();
+                            items.forEach(conv => {
+                                const div = document.createElement('div');
+                                div.className = 'conversation-item';
+                                const tagsHtml = (conv.tags || []).map(t => {
+                                    const color = tagColors[t] || '#e74c3c';
+                                    const href = `/tag/${encodeURIComponent(t)}`;
+                                    return `<a href="${href}" class="tag" style="background-color: ${color};">${t}</a>`;
+                                }).join('');
+                                div.innerHTML = `
+                                    <div class="conversation-header">
+                                        <div class="conversation-title-container">
+                                            <a href="/conversation/${conv.uuid}" class="conversation-title">${conv.name}</a>
+                                        </div>
+                                        <button class="bookmark-button" data-uuid="${conv.uuid}" onclick="toggleBookmark('${conv.uuid}', this)">☆</button>
+                                    </div>
+                                    <div class="conversation-meta">
+                                        Created: ${conv.created_at} • ${conv.message_count} messages •
+                                        <a href="https://claude.ai/chat/${conv.uuid}" target="_blank" class="claude-link">View on Claude.ai</a>
+                                    </div>
+                                    ${tagsHtml ? `<div class=\"conversation-tags\">${tagsHtml}</div>` : ''}
+                                `;
+                                frag.appendChild(div);
+                            });
+                            list.appendChild(frag);
+                            btn.remove();
+                            status.textContent = `${items.length} loaded.`;
+                        } catch (e) {
+                            status.textContent = 'Failed to load more.';
+                            btn.disabled = false;
+                        }
+                    });
+                })();
+                </script>
+            {% else %}
+                <p>No conversations with names were found in data/conversations.json.</p>
+                <p>Make sure you have placed your conversations file in the data/ directory and run build.py if needed.</p>
+            {% endif %}
+        </div>
+    {% endif %}
+{% endblock %}

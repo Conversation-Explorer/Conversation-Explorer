@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+
+{% block content %}
+    <a href="/clusters" class="back-link">← Back to All Clusters</a>
+    
+    {% if error %}
+        <div class="empty-state">
+            <h2>{{ error }}</h2>
+        </div>
+    {% elif cluster %}
+        <div class="cluster-info">
+            <h2>Cluster {{ cluster.cluster_id }}</h2>
+            <div class="cluster-description">
+                <p><strong>{{ cluster.size }}</strong> conversation{{ 's' if cluster.size != 1 else '' }} grouped by semantic similarity</p>
+            </div>
+        </div>
+        
+        {% if conversations %}
+            <h3>All Conversations in this Cluster</h3>
+            
+            {% for conv in conversations %}
+                <div class="conversation-item">
+                    <div class="conversation-header">
+                        <div class="conversation-title-container">
+                            <a href="/conversation/{{ conv.uuid }}" class="conversation-title">
+                                {{ conv.name }}
+                            </a>
+                        </div>
+                        <button class="bookmark-button" data-uuid="{{ conv.uuid }}" onclick="toggleBookmark('{{ conv.uuid }}', this)">☆</button>
+                    </div>
+                    <div class="conversation-meta">
+                        {{ conv.message_count }} messages • 
+                        {% if conv.first_message_formatted %}
+                            First: {{ conv.first_message_formatted }}
+                        {% endif %}
+                        {% if conv.last_message_formatted and conv.first_message_formatted != conv.last_message_formatted %}
+                            • Last: {{ conv.last_message_formatted }}
+                        {% endif %}
+                        • <a href="https://claude.ai/chat/{{ conv.uuid }}" target="_blank" class="claude-link">View on Claude.ai</a>
+                    </div>
+                    {% if conv.tags %}
+                        <div class="conversation-tags">
+                            {% for tag in conv.tags %}
+                                <a href="/tag/{{ tag|urlencode }}" class="tag" style="background-color: {{ tag_color(tag) }};">{{ tag }}</a>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+                </div>
+            {% endfor %}
+        {% else %}
+            <div class="empty-state">
+                <h3>No conversations found</h3>
+                <p>This cluster appears to be empty.</p>
+            </div>
+        {% endif %}
+    {% else %}
+        <div class="empty-state">
+            <h2>Cluster Not Found</h2>
+            <p>The requested cluster could not be found.</p>
+            <a href="/clusters" class="back-link">View All Clusters</a>
+        </div>
+    {% endif %}
+{% endblock %}

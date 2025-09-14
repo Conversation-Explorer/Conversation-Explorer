@@ -1,0 +1,155 @@
+{% extends "base.html" %}
+
+{% block content %}
+    <a href="/" class="back-link">← Back to All Conversations</a>
+    
+    <div class="search-section">
+        <form action="/search" method="get" class="search-form">
+            <div class="search-input-group">
+                <input type="text" name="q" placeholder="Search for text within messages..." class="search-input" value="{{ query }}" autofocus>
+                <button type="submit" class="search-button">Search</button>
+            </div>
+            <div class="search-options">
+                <label class="checkbox-label">
+                    <input type="checkbox" name="semantic" value="on" {% if use_semantic %}checked{% endif %}>
+                    <span class="checkbox-text">Semantic Search</span>
+                    <span class="checkbox-description">Find messages by meaning, not just exact words</span>
+                </label>
+            </div>
+        </form>
+    </div>
+    
+    {% if query %}
+        <div class="search-summary">
+            {% if result_count > 0 %}
+                <h3>
+                    {% if search_type == 'semantic' %}
+                        Found {{ result_count }} semantically similar message{{ 's' if result_count != 1 else '' }} for "{{ query }}"
+                    {% else %}
+                        Found {{ result_count }} message{{ 's' if result_count != 1 else '' }} containing "{{ query }}"
+                    {% endif %}
+                </h3>
+                {% if search_type == 'semantic' %}
+                    <p><small>Showing results with score ≥ {{ '%.1f'|format(threshold) if threshold is not none else '' }}</small></p>
+                {% endif %}
+            {% else %}
+                <h3>
+                    {% if search_type == 'semantic' %}
+                        No semantically similar messages found for "{{ query }}" at the current threshold
+                    {% else %}
+                        No messages found containing "{{ query }}"
+                    {% endif %}
+                </h3>
+                <p>
+                    {% if search_type == 'semantic' %}
+                        Try different terms, ensure embeddings are built, or load more below to lower the threshold.
+                    {% else %}
+                        Try a different search term or check your spelling.
+                    {% endif %}
+                </p>
+            {% endif %}
+        </div>
+        
+        <div id="search-results-list">
+        {% if results %}
+            {% for result in results %}
+                <div class="search-result">
+                    <div class="search-result-header">
+                        <a href="/conversation/{{ result.conversation_uuid }}" class="conversation-link">
+                            {{ result.conversation_name }}
+                        </a>
+                        <div class="search-result-meta">
+                            {% if result.score is not none %}
+                                <span class="similarity-score">Score: {{ "%.3f"|format(result.score) }}</span>
+                            {% endif %}
+                            • {{ result.message.sender|title }} • {{ result.formatted_date }} •
+                            <a href="https://claude.ai/chat/{{ result.conversation_uuid }}" target="_blank" class="claude-link">View on Claude.ai</a>
+                        </div>
+                        {% if result.conversation_tags %}
+                            <div class="conversation-tags">
+                                {% for tag in result.conversation_tags %}
+                                    <a href="/tag/{{ tag|urlencode }}" class="tag" style="background-color: {{ tag_color(tag) }};">{{ tag }}</a>
+                                {% endfor %}
+                            </div>
+                        {% endif %}
+                    </div>
+                    <div class="search-result-snippet">
+                        {{ result.snippet|safe }}
+                    </div>
+                </div>
+            {% endfor %}
+        {% endif %}
+        </div>
+
+        {% if search_type == 'semantic' and has_more %}
+        <div class="load-more-container" style="margin-top: 10px;">
+            <button id="load-more-results" class="search-button" data-current-threshold="{{ threshold }}" data-step="0.1" data-query="{{ query|e }}">Load more</button>
+            <span id="load-more-results-status" class="load-status" style="margin-left: 8px;"></span>
+        </div>
+        <script>
+        (function(){
+            const btn = document.getElementById('load-more-results');
+            const status = document.getElementById('load-more-results-status');
+            const list = document.getElementById('search-results-list');
+            if (!btn) return;
+            btn.addEventListener('click', async function(){
+                const step = parseFloat(btn.getAttribute('data-step') || '0.1');
+                const q = btn.getAttribute('data-query') || '';
+                let cur = parseFloat(btn.getAttribute('data-current-threshold') || '0.6');
+                const next = Math.max(0, cur - step);
+                btn.disabled = true;
+                status.textContent = 'Loading…';
+                try {
+                    const url = `/api/search/semantic?q=${encodeURIComponent(q)}&threshold=${encodeURIComponent(next)}&prev_threshold=${encodeURIComponent(cur)}`;
+                    const res = await fetch(url);
+                    if (!res.ok) throw new Error('Network error');
+                    const data = await res.json();
+                    const tagColors = data.tag_colors || {};
+                    const items = data.results || [];
+                    const frag = document.createDocumentFragment();
+                    items.forEach(result => {
+                        const wrapper = document.createElement('div');
+                        wrapper.className = 'search-result';
+                        const tagsHtml = (result.conversation_tags || []).map(t => {
+                            const color = tagColors[t] || '#e74c3c';
+                            const href = `/tag/${encodeURIComponent(t)}`;
+                            return `<a href="${href}" class="tag" style="background-color: ${color};">${t}</a>`;
+                        }).join('');
+                        wrapper.innerHTML = `
+                            <div class="search-result-header">
+                                <a href="/conversation/${result.conversation_uuid}" class="conversation-link">${result.conversation_name}</a>
+                                <div class="search-result-meta">
+                                    ${result.score != null ? `<span class=\"similarity-score\">Score: ${Number(result.score).toFixed(3)}</span>` : ''}
+                                    • ${String(result.message.sender).charAt(0).toUpperCase() + String(result.message.sender).slice(1)} • ${result.formatted_date} •
+                                    <a href="https://claude.ai/chat/${result.conversation_uuid}" target="_blank" class="claude-link">View on Claude.ai</a>
+                                </div>
+                                ${tagsHtml ? `<div class=\"conversation-tags\">${tagsHtml}</div>` : ''}
+                            </div>
+                            <div class="search-result-snippet">${result.snippet}</div>
+                        `;
+                        frag.appendChild(wrapper);
+                    });
+                    list.appendChild(frag);
+                    btn.setAttribute('data-current-threshold', String(next));
+                    if (data.next_has_more) {
+                        btn.disabled = false;
+                        status.textContent = `${items.length} loaded.`;
+                    } else {
+                        btn.remove();
+                        status.textContent = `${items.length} loaded.`;
+                    }
+                } catch(e) {
+                    status.textContent = 'Failed to load more.';
+                    btn.disabled = false;
+                }
+            });
+        })();
+        </script>
+        {% endif %}
+    {% else %}
+        <div class="empty-search">
+            <h3>Search through your conversations</h3>
+            <p>Enter a search term above to find messages containing specific text.</p>
+        </div>
+    {% endif %}
+{% endblock %}
